@@ -21,6 +21,28 @@ class FirebaseAuthService {
   static bool get isConfigured => DefaultFirebaseOptions.isConfigured || _usesGoogleServicesConfig;
   static Object? get initError => _initError;
 
+  static bool get _isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Android needs the Web OAuth client ID as `serverClientId` before Google
+  /// can return an ID token, so "Firebase is configured" is not enough on its
+  /// own for Google sign-up to work.
+  static bool get isGoogleSignInReady {
+    if (!isConfigured) return false;
+    if (_isAndroid) return _serverClientId.isNotEmpty;
+    return true;
+  }
+
+  static String get setupHint {
+    if (!isConfigured) {
+      return 'Add your Firebase project credentials to enable Google sign-up.';
+    }
+    if (_isAndroid && _serverClientId.isEmpty) {
+      return 'Google sign-up needs the Web OAuth client ID. '
+          'Pass --dart-define=GOOGLE_WEB_CLIENT_ID=... when building.';
+    }
+    return '';
+  }
+
   static String get _serverClientId {
     if (AppConstants.googleServerClientId.isNotEmpty) return AppConstants.googleServerClientId;
     return DefaultFirebaseOptions.webClientId;
@@ -77,6 +99,13 @@ class FirebaseAuthService {
       throw FirebaseAuthException(
         code: 'firebase-not-configured',
         message: 'Google sign-in is not configured for this build.',
+      );
+    }
+
+    if (_isAndroid && _serverClientId.isEmpty) {
+      throw FirebaseAuthException(
+        code: 'missing-web-client-id',
+        message: 'Google sign-up needs the Web OAuth client ID (GOOGLE_WEB_CLIENT_ID).',
       );
     }
 

@@ -13,14 +13,29 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 /// Alternatively run `flutterfire configure` and replace this file with the
 /// generated one.
 class DefaultFirebaseOptions {
-  static const String _apiKey = String.fromEnvironment('FIREBASE_API_KEY');
-  static const String _projectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
-  static const String _messagingSenderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
+  // Public Firebase config, kept in sync with android/app/google-services.json
+  // (Firebase API keys are not secrets). Any value can be overridden with
+  // --dart-define at build time.
+  static const String _apiKey = String.fromEnvironment(
+    'FIREBASE_API_KEY',
+    defaultValue: 'AIzaSyDW4IjMcOt3i-Aoj0bM_PQ9P0DvJzjDCGk',
+  );
+  static const String _projectId = String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: 'pool-it-ee50d');
+  static const String _messagingSenderId = String.fromEnvironment(
+    'FIREBASE_MESSAGING_SENDER_ID',
+    defaultValue: '483907558042',
+  );
   static const String _authDomain = String.fromEnvironment('FIREBASE_AUTH_DOMAIN');
-  static const String _storageBucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
+  static const String _storageBucket = String.fromEnvironment(
+    'FIREBASE_STORAGE_BUCKET',
+    defaultValue: 'pool-it-ee50d.firebasestorage.app',
+  );
 
   static const String _fallbackAppId = String.fromEnvironment('FIREBASE_APP_ID');
-  static const String _androidAppId = String.fromEnvironment('FIREBASE_ANDROID_APP_ID', defaultValue: _fallbackAppId);
+  static const String _androidAppId = String.fromEnvironment(
+    'FIREBASE_ANDROID_APP_ID',
+    defaultValue: '1:483907558042:android:0eb8c31e28c82a1ad05d23',
+  );
   static const String _iosAppId = String.fromEnvironment('FIREBASE_IOS_APP_ID', defaultValue: _fallbackAppId);
   static const String _webAppId = String.fromEnvironment('FIREBASE_WEB_APP_ID', defaultValue: _fallbackAppId);
 

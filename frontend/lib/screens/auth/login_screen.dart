@@ -22,6 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
+  bool _isSignUp = false;
 
   @override
   void dispose() {
@@ -61,12 +62,13 @@ class _LoginScreenState extends State<LoginScreen> {
       final ok = await auth.signInWithGoogle();
       if (!mounted) return;
       if (ok) {
+        // A new account starts with an incomplete profile, and an explicit
+        // "create account" request should always confirm the profile details.
+        final needsProfile = _isSignUp || auth.currentUser?.name.isEmpty == true;
         unawaited(
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(
-              builder: (_) => auth.currentUser?.name.isEmpty == true ? const ProfileSetupScreen() : const HomeScreen(),
-            ),
+            MaterialPageRoute(builder: (_) => needsProfile ? const ProfileSetupScreen() : const HomeScreen()),
           ),
         );
       } else if (auth.error != null) {
@@ -140,14 +142,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const SizedBox(height: 8),
                     Text(
-                      'Welcome Back',
+                      _isSignUp ? 'Create your account' : 'Welcome Back',
                       style: Theme.of(
                         context,
                       ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Sign in with Google or continue with your phone',
+                      _isSignUp
+                          ? 'Sign up with Google or continue with your phone'
+                          : 'Sign in with Google or continue with your phone',
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppTheme.textSecondary),
                     ),
                     const SizedBox(height: 28),
@@ -161,24 +165,28 @@ class _LoginScreenState extends State<LoginScreen> {
                           side: BorderSide(color: Colors.grey.shade300),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            _GoogleGlyph(),
-                            SizedBox(width: 12),
+                            const _GoogleGlyph(),
+                            const SizedBox(width: 12),
                             Text(
-                              'Continue with Google',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                              _isSignUp ? 'Sign up with Google' : 'Continue with Google',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textPrimary,
+                              ),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    if (!FirebaseAuthService.isConfigured) ...[
+                    if (FirebaseAuthService.setupHint.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      const Text(
-                        'Add Firebase credentials to enable Google sign-in.',
-                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      Text(
+                        FirebaseAuthService.setupHint,
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
                     ],
                     const SizedBox(height: 24),
@@ -249,6 +257,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         'You will receive a 6-digit OTP via WhatsApp to verify your number.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton(
+                        onPressed: _isLoading ? null : () => setState(() => _isSignUp = !_isSignUp),
+                        child: Text(
+                          _isSignUp ? 'Already have an account? Sign in' : 'New to Pool-It? Create an account',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                   ],

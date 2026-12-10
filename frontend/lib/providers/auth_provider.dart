@@ -265,15 +265,16 @@ class AuthProvider extends ChangeNotifier {
   }
 
   bool _isWebSignInCancelled(String code) {
-    return code == 'popup-closed-by-user' ||
-        code == 'cancelled-popup-request' ||
-        code == 'web-context-canceled';
+    return code == 'popup-closed-by-user' || code == 'cancelled-popup-request' || code == 'web-context-canceled';
   }
 
   String _googleMessage(Object e) {
     if (e is ApiException) return e.message;
     if (e is FirebaseAuthException) {
       if (e.code == 'firebase-not-configured') return 'Google sign-in is not configured for this build.';
+      if (e.code == 'missing-web-client-id') {
+        return e.message ?? 'Google sign-up needs the Web OAuth client ID (GOOGLE_WEB_CLIENT_ID).';
+      }
       if (e.code == 'firebase-init-failed') {
         return e.message ?? 'Google sign-in could not start. Please continue with phone OTP.';
       }
