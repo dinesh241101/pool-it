@@ -7,6 +7,8 @@ const rateLimit = require('express-rate-limit');
 const authRoutes = require('./routes/authRoutes');
 const rideRoutes = require('./routes/rideRoutes');
 const userRoutes = require('./routes/userRoutes');
+const prisma = require('./config/database');
+const { isSupabaseConfigured, checkSupabase } = require('./config/supabase');
 
 const app = express();
 
@@ -38,7 +40,26 @@ app.use('/api/rides', rideRoutes);
 app.use('/api/users', userRoutes);
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'RideMate API' });
+  res.json({
+    status: 'ok',
+    service: 'RideMate API',
+    supabase: isSupabaseConfigured() ? 'configured' : 'not_configured',
+    database: prisma.isDatabaseReady() ? 'ready' : 'unavailable',
+  });
+});
+
+// Deep health check: verifies Supabase credentials actually work and reports
+// the exact reason when they do not. Useful for diagnosing the OTP 500s.
+app.get('/api/health/deep', async (req, res) => {
+  const supabase = await checkSupabase();
+  const databaseReady = prisma.isDatabaseReady();
+  const ok = supabase.ok && databaseReady;
+
+  res.status(ok ? 200 : 503).json({
+    status: ok ? 'ok' : 'degraded',
+    supabase,
+    database: databaseReady ? 'ready' : 'unavailable',
+  });
 });
 
 app.get('/', (req, res) => {
@@ -55,8 +76,16 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ error: 'Internal server error' });
+  console.error(err.stack || err);
+
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON body' });
+  }
+
+  const status = err.status || 500;
+  res.status(status).json({
+    error: status >= 500 ? 'Internal server error' : err.message || 'Request failed',
+  });
 });
 
 module.exports = app;

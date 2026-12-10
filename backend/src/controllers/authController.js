@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { supabaseAdmin } = require('../config/supabase');
+const { supabaseAdmin, classifySupabaseError } = require('../config/supabase');
 const { sendWhatsAppText } = require('../config/openwa');
 const { verifyFirebaseIdToken } = require('../config/firebase');
 
@@ -19,6 +19,62 @@ function sha256(input) {
 
 function isValidPhone(phone) {
   return /^[6-9]\d{9}$/.test(phone);
+}
+
+// Logs the real Supabase error (server side) and returns a safe, actionable
+// error to the client. Auth failures used to surface as a bare 500 with the
+// misleading message "Failed to check OTP cooldown".
+function serviceError(context, err) {
+  const reason = classifySupabaseError(err);
+  console.error(`[auth] ${context} failed:`, {
+    message: err?.message,
+    code: err?.code,
+    status: err?.status,
+    details: err?.details,
+    hint: err?.hint,
+    reason,
+  });
+
+  const e = new Error(
+    reason === 'supabase_table_missing'
+      ? 'OTP service is not set up on the server (missing database table).'
+      : 'OTP service is temporarily unavailable. Please try again shortly.'
+  );
+  e.status = 503;
+  e.reason = reason;
+  return e;
+}
+
+function authUserError(context, err) {
+  const message = String(err?.message || '');
+  const reason = classifySupabaseError(err);
+  const isConflict = /already|registered|in use|duplicate/i.test(message);
+  const isInfra = reason !== 'supabase_error';
+
+  console.error(`[auth] ${context} failed:`, {
+    message,
+    code: err?.code,
+    status: err?.status,
+    details: err?.details,
+    hint: err?.hint,
+    reason,
+  });
+
+  if (isConflict) {
+    const e = new Error('This phone number is already linked to another account.');
+    e.status = 409;
+    e.reason = 'account_conflict';
+    return e;
+  }
+
+  const e = new Error(
+    isInfra
+      ? 'OTP service is temporarily unavailable. Please try again shortly.'
+      : message || 'Login failed'
+  );
+  e.status = isInfra ? 503 : err?.status || 500;
+  e.reason = reason;
+  return e;
 }
 
 function syntheticEmail(phone) {
@@ -125,7 +181,7 @@ async function generateLoginToken(authUser, fallbackEmail) {
     type: 'magiclink',
     email: authUser.email || fallbackEmail,
   });
-  if (linkErr) throw linkErr;
+  if (linkErr) throw serviceError('login token generation', linkErr);
 
   const tokenHash = extractLoginToken(linkData);
   if (!tokenHash) {
@@ -147,7 +203,7 @@ async function sendOtp(phone) {
     .maybeSingle();
 
   if (existingErr) {
-    throw new Error('Failed to check OTP cooldown');
+    throw serviceError('OTP cooldown lookup', existingErr);
   }
 
   if (
@@ -171,8 +227,7 @@ async function sendOtp(phone) {
   );
 
   if (upsertErr) {
-    console.error('OTP upsert error:', upsertErr);
-    throw new Error('Failed to store OTP');
+    throw serviceError('OTP store', upsertErr);
   }
 
   try {
@@ -200,7 +255,7 @@ async function verifyOtp(phone, otp) {
     .maybeSingle();
 
   if (fetchErr) {
-    throw new Error('Failed to check OTP');
+    throw serviceError('OTP lookup', fetchErr);
   }
 
   const now = Date.now();
@@ -255,7 +310,7 @@ async function verifyOtp(phone, otp) {
         user_metadata: { name: '', phone, is_admin: isAdmin },
       }
     );
-    if (updErr) throw updErr;
+    if (updErr) throw authUserError('update auth user', updErr);
     authUser = updated?.user || updated;
   } else {
     const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
@@ -282,10 +337,10 @@ async function verifyOtp(phone, otp) {
             user_metadata: { name: '', phone, is_admin: isAdmin },
           }
         );
-        if (updErr) throw updErr;
+        if (updErr) throw authUserError('update auth user', updErr);
         authUser = updated?.user || updated;
       } else {
-        throw createErr;
+        throw authUserError('create auth user', createErr);
       }
     } else {
       authUser = created?.user || created;
@@ -301,7 +356,7 @@ async function verifyOtp(phone, otp) {
     },
     { onConflict: 'id' }
   );
-  if (profErr) throw profErr;
+  if (profErr) throw serviceError('profile upsert', profErr);
 
   const tokenHash = await generateLoginToken(authUser, email);
 
@@ -359,7 +414,7 @@ async function signInWithFirebase(idToken) {
       authUser.id,
       { email_confirm: true, user_metadata: metadata }
     );
-    if (updErr) throw updErr;
+    if (updErr) throw authUserError('update auth user', updErr);
     authUser = updated?.user || updated || authUser;
   } else {
     const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
@@ -391,10 +446,10 @@ async function signInWithFirebase(idToken) {
             },
           }
         );
-        if (updErr) throw updErr;
+        if (updErr) throw authUserError('update auth user', updErr);
         authUser = updated?.user || updated || found;
       } else {
-        throw createErr;
+        throw authUserError('create auth user', createErr);
       }
     } else {
       authUser = created?.user || created;
@@ -408,7 +463,7 @@ async function signInWithFirebase(idToken) {
   const { error: profErr } = await supabaseAdmin
     .from('profiles')
     .upsert(profileFields, { onConflict: 'id' });
-  if (profErr) throw profErr;
+  if (profErr) throw serviceError('profile upsert', profErr);
 
   const tokenHash = await generateLoginToken(authUser, email);
 
@@ -450,7 +505,10 @@ exports.firebaseLogin = async (req, res) => {
           status = 500;
       }
     }
-    res.status(status).json({ error: error.message || 'Firebase login failed' });
+    res.status(status).json({
+      error: error.message || 'Firebase login failed',
+      ...(error.reason ? { reason: error.reason } : {}),
+    });
   }
 };
 
@@ -465,7 +523,10 @@ exports.sendOtp = async (req, res) => {
     res.json({ message: 'OTP sent to WhatsApp', ...result });
   } catch (error) {
     console.error('Send OTP error:', error);
-    res.status(error.status || 500).json({ error: error.message || 'Failed to send OTP' });
+    res.status(error.status || 500).json({
+      error: error.message || 'Failed to send OTP',
+      ...(error.reason ? { reason: error.reason } : {}),
+    });
   }
 };
 
@@ -485,6 +546,9 @@ exports.verifyOtp = async (req, res) => {
     res.json({ message: 'Login successful', ...result });
   } catch (error) {
     console.error('Verify OTP error:', error);
-    res.status(error.status || 500).json({ error: error.message || 'Verification failed' });
+    res.status(error.status || 500).json({
+      error: error.message || 'Verification failed',
+      ...(error.reason ? { reason: error.reason } : {}),
+    });
   }
 };

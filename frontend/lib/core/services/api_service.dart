@@ -41,11 +41,31 @@ class ApiService {
   }
 
   static dynamic _handleResponse(http.Response response) {
-    final body = jsonDecode(response.body);
+    dynamic body;
+    try {
+      body = response.body.isEmpty ? null : jsonDecode(response.body);
+    } catch (_) {
+      body = null;
+    }
+
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return body;
     }
-    throw ApiException(statusCode: response.statusCode, message: body['error'] ?? 'Something went wrong');
+
+    // Prefer the API's own JSON error message. A non-JSON body usually means
+    // the server itself crashed, so show a clean message instead of dumping
+    // platform text ("FUNCTION_INVOCATION_FAILED") into the app.
+    String message = 'Something went wrong. Please try again.';
+    if (body is Map && body['error'] is String && (body['error'] as String).isNotEmpty) {
+      message = body['error'] as String;
+    } else if (response.statusCode >= 500) {
+      message = 'Server error. Please try again shortly.';
+    } else if (response.body.trim().isNotEmpty) {
+      final text = response.body.trim();
+      message = text.length > 200 ? '${text.substring(0, 200)}…' : text;
+    }
+
+    throw ApiException(statusCode: response.statusCode, message: message);
   }
 }
 

@@ -301,10 +301,12 @@ class AuthProvider extends ChangeNotifier {
   }
 
   String _messageFrom(Object e) {
-    final message = e.toString();
+    final message = e is ApiException ? e.message : e.toString();
     if (message.contains('Invalid OTP')) return 'Invalid OTP. Please try again.';
     if (message.contains('expired')) return 'OTP has expired. Request a new one.';
     if (message.contains('wait')) return 'Please wait a moment before requesting a new OTP.';
+    // Surface the backend's message instead of masking it.
+    if (e is ApiException) return e.message;
     return 'Something went wrong. Please try again.';
   }
 }
