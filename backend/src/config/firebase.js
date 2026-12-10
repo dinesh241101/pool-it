@@ -1,10 +1,28 @@
-const { initializeApp, getApps, cert } = require('firebase-admin/app');
-const { getAuth } = require('firebase-admin/auth');
-
+// firebase-admin@14 requires Node >= 22 and pulls in ESM-only `jose`.
+// Loading it at module import crashes every route on older runtimes with
+// "require() of ES Module ... jose ... not supported". Load it lazily so the
+// OTP auth flow never depends on Firebase being available.
 let app = null;
+
+function loadAdmin() {
+  try {
+    return {
+      app: require('firebase-admin/app'),
+      auth: require('firebase-admin/auth'),
+    };
+  } catch (err) {
+    console.error('[firebase] firebase-admin failed to load:', err.message);
+    const e = new Error('Google sign-in is not available on the server');
+    e.status = 503;
+    throw e;
+  }
+}
 
 function getFirebaseApp() {
   if (app) return app;
+
+  const admin = loadAdmin();
+  const { initializeApp, getApps, cert } = admin.app;
 
   const existing = getApps();
   if (existing.length > 0) {
@@ -35,7 +53,8 @@ function getFirebaseApp() {
 }
 
 async function verifyFirebaseIdToken(idToken) {
-  const auth = getAuth(getFirebaseApp());
+  const admin = loadAdmin();
+  const auth = admin.auth.getAuth(getFirebaseApp());
   return auth.verifyIdToken(idToken, true);
 }
 
