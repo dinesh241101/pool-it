@@ -44,6 +44,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     service: 'RideMate API',
+    version: '1.0.0',
     commit: (process.env.VERCEL_GIT_COMMIT_SHA || 'local').slice(0, 7),
     env: process.env.VERCEL_ENV || process.env.NODE_ENV || 'unknown',
     supabase: isSupabaseConfigured() ? 'configured' : 'not_configured',
