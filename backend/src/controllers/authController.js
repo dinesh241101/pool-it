@@ -220,16 +220,25 @@ async function sendOtp(phone) {
     throw err;
   }
 
-  const { error: upsertErr } = await supabaseAdmin.from('otp_requests').upsert(
-    {
-      phone,
-      code_hash: sha256(code),
-      expires_at: expiresAt,
-      attempts: 0,
-      last_sent_at: new Date().toISOString(),
-    },
-    { onConflict: 'phone' }
-  );
+  const payload = {
+    phone,
+    code: sha256(code),
+    expires_at: expiresAt,
+    attempts: 0,
+    last_sent_at: new Date().toISOString(),
+  };
+  let { error: upsertErr } = await supabaseAdmin
+    .from('otp_requests')
+    .upsert(payload, { onConflict: 'phone' });
+
+  // Backward compat: older schema used `code_hash` column name.
+  if (upsertErr && /code_hash|column/i.test(upsertErr.message || '') && /schema cache|column/.test((upsertErr.message||'').toLowerCase())) {
+    const legacy = { ...payload, code_hash: payload.code };
+    delete legacy.code;
+    ({ error: upsertErr } = await supabaseAdmin
+      .from('otp_requests')
+      .upsert(legacy, { onConflict: 'phone' }));
+  }
 
   if (upsertErr) {
     throw serviceError('OTP store', upsertErr);
@@ -273,8 +282,9 @@ async function verifyOtp(phone, otp) {
     throw err;
   }
 
+  const storedCode = record.code ?? record.code_hash;
   const qaMatch = QA_OTP_ENABLED && otp === FALLBACK_OTP;
-  const realMatch = sha256(otp) === record.code_hash;
+  const realMatch = typeof storedCode === 'string' && storedCode === sha256(otp);
 
   if (!qaMatch && !realMatch) {
     await supabaseAdmin
