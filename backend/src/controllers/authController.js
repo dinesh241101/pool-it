@@ -6,7 +6,10 @@ const { verifyFirebaseIdToken } = require('../config/firebase');
 const OTP_TTL_SECONDS = parseInt(process.env.OTP_TTL_SECONDS || '300', 10);
 const OTP_COOLDOWN_SECONDS = parseInt(process.env.OTP_COOLDOWN_SECONDS || '60', 10);
 const OTP_MAX_ATTEMPTS = parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10);
-const QA_OTP_ENABLED = (process.env.QA_OTP_ENABLED || 'true') === 'true';
+// QA OTP is a full authentication bypass (a fixed code works for any phone),
+// so it is opt-in only and never active in production.
+const QA_OTP_ENABLED =
+  process.env.QA_OTP_ENABLED === 'true' && process.env.NODE_ENV !== 'production';
 const FALLBACK_OTP = process.env.FALLBACK_OTP || '11111';
 const ADMIN_PHONES = (process.env.ADMIN_PHONES || '')
   .split(',')

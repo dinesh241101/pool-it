@@ -9,6 +9,7 @@ const rideRoutes = require('./routes/rideRoutes');
 const userRoutes = require('./routes/userRoutes');
 const prisma = require('./config/database');
 const { isSupabaseConfigured, checkSupabase } = require('./config/supabase');
+const { checkOpenWa } = require('./config/openwa');
 
 const app = express();
 
@@ -45,13 +46,14 @@ app.get('/api/health', (req, res) => {
     service: 'RideMate API',
     supabase: isSupabaseConfigured() ? 'configured' : 'not_configured',
     database: prisma.isDatabaseReady() ? 'ready' : 'unavailable',
+    whatsapp: process.env.OPENWA_BASE_URL ? 'configured' : 'default_localhost',
   });
 });
 
 // Deep health check: verifies Supabase credentials actually work and reports
 // the exact reason when they do not. Useful for diagnosing the OTP 500s.
 app.get('/api/health/deep', async (req, res) => {
-  const supabase = await checkSupabase();
+  const [supabase, whatsapp] = await Promise.all([checkSupabase(), checkOpenWa()]);
   const databaseReady = prisma.isDatabaseReady();
   const ok = supabase.ok && databaseReady;
 
@@ -59,6 +61,7 @@ app.get('/api/health/deep', async (req, res) => {
     status: ok ? 'ok' : 'degraded',
     supabase,
     database: databaseReady ? 'ready' : 'unavailable',
+    whatsapp,
   });
 });
 

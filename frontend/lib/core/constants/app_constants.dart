@@ -7,7 +7,7 @@ class AppConstants {
   static const String googleServerClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
   static const String googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 
-  static const bool dummyLoginEnabled = true;
+  static const bool dummyLoginEnabled = false;
   static const String dummyPhone = '9999999999';
 
   static const String storageKeyCurrentUser = 'poolit_current_user';

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import 'profile_setup_screen.dart';
 import '../home/home_screen.dart';
@@ -87,10 +88,11 @@ class _OtpScreenState extends State<OtpScreen> {
                   validator: (v) => v == null || v.isEmpty ? 'OTP is required' : null,
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  'QA test: use 11111',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontStyle: FontStyle.italic),
-                ),
+                if (AppConstants.dummyLoginEnabled)
+                  const Text(
+                    'QA test: use 11111',
+                    style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontStyle: FontStyle.italic),
+                  ),
                 const SizedBox(height: 24),
                 SizedBox(
                   width: double.infinity,
