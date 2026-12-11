@@ -25,15 +25,16 @@ const limiter = rateLimit({
 });
 app.use('/api', limiter);
 
-// stricter OTP limiter
-const authLimiter = rateLimit({
+// Stricter limiter for OTP endpoints (separate from /api/auth/firebase login).
+const otpLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 10,
+  limit: 30,
   message: { error: 'Too many attempts, please try again shortly.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
-app.use('/api/auth', authLimiter);
+app.use('/api/auth/send-otp', otpLimiter);
+app.use('/api/auth/verify-otp', otpLimiter);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/rides', rideRoutes);
