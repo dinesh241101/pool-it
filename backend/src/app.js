@@ -44,6 +44,8 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     service: 'RideMate API',
+    commit: (process.env.VERCEL_GIT_COMMIT_SHA || 'local').slice(0, 7),
+    env: process.env.VERCEL_ENV || process.env.NODE_ENV || 'unknown',
     supabase: isSupabaseConfigured() ? 'configured' : 'not_configured',
     database: prisma.isDatabaseReady() ? 'ready' : 'unavailable',
     whatsapp: process.env.OPENWA_BASE_URL ? 'configured' : 'default_localhost',

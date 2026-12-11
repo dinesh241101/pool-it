@@ -6,15 +6,17 @@ const { verifyFirebaseIdToken } = require('../config/firebase');
 const OTP_TTL_SECONDS = parseInt(process.env.OTP_TTL_SECONDS || '300', 10);
 const OTP_COOLDOWN_SECONDS = parseInt(process.env.OTP_COOLDOWN_SECONDS || '60', 10);
 const OTP_MAX_ATTEMPTS = parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10);
+// Vercel exposes the deployment environment as VERCEL_ENV; NODE_ENV is not
+// guaranteed to be "production" there, so check both.
+const IS_PRODUCTION =
+  process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
 // QA OTP is a full authentication bypass (a fixed code works for any phone),
 // so it is opt-in only and never active in production.
-const QA_OTP_ENABLED =
-  process.env.QA_OTP_ENABLED === 'true' && process.env.NODE_ENV !== 'production';
+const QA_OTP_ENABLED = process.env.QA_OTP_ENABLED === 'true' && !IS_PRODUCTION;
 const FALLBACK_OTP = process.env.FALLBACK_OTP || '11111';
 // In production we must never claim an OTP was sent when WhatsApp delivery
 // failed; otherwise the user waits for a code that will never arrive.
-const OPENWA_MUST_DELIVER =
-  process.env.NODE_ENV === 'production' || process.env.OPENWA_REQUIRED === 'true';
+const OPENWA_MUST_DELIVER = IS_PRODUCTION || process.env.OPENWA_REQUIRED === 'true';
 const ADMIN_PHONES = (process.env.ADMIN_PHONES || '')
   .split(',')
   .map((s) => s.trim())
