@@ -25,7 +25,10 @@ class DefaultFirebaseOptions {
     'FIREBASE_MESSAGING_SENDER_ID',
     defaultValue: '483907558042',
   );
-  static const String _authDomain = String.fromEnvironment('FIREBASE_AUTH_DOMAIN');
+  static const String _authDomain = String.fromEnvironment(
+    'FIREBASE_AUTH_DOMAIN',
+    defaultValue: 'pool-it-ee50d.firebaseapp.com',
+  );
   static const String _storageBucket = String.fromEnvironment(
     'FIREBASE_STORAGE_BUCKET',
     defaultValue: 'pool-it-ee50d.firebasestorage.app',
@@ -41,7 +44,11 @@ class DefaultFirebaseOptions {
 
   static const String androidClientId = String.fromEnvironment('GOOGLE_ANDROID_CLIENT_ID');
   static const String iosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
-  static const String webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+  // Web OAuth client ID (used as serverClientId for Google Sign-In on Android).
+  static const String webClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue: '483907558042-1s6oiqd66557vu830br3d47n37obl8qk.apps.googleusercontent.com',
+  );
 
   static bool get _commonConfigured => _apiKey.isNotEmpty && _projectId.isNotEmpty && _messagingSenderId.isNotEmpty;
 
