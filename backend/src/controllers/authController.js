@@ -11,6 +11,10 @@ const OTP_MAX_ATTEMPTS = parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10);
 const QA_OTP_ENABLED =
   process.env.QA_OTP_ENABLED === 'true' && process.env.NODE_ENV !== 'production';
 const FALLBACK_OTP = process.env.FALLBACK_OTP || '11111';
+// In production we must never claim an OTP was sent when WhatsApp delivery
+// failed; otherwise the user waits for a code that will never arrive.
+const OPENWA_MUST_DELIVER =
+  process.env.NODE_ENV === 'production' || process.env.OPENWA_REQUIRED === 'true';
 const ADMIN_PHONES = (process.env.ADMIN_PHONES || '')
   .split(',')
   .map((s) => s.trim())
@@ -240,9 +244,14 @@ async function sendOtp(phone) {
     );
   } catch (err) {
     console.error('OpenWA delivery failed:', err.message);
-    if (process.env.OPENWA_REQUIRED === 'true') {
-      const deliveryErr = new Error('Failed to send OTP via WhatsApp');
+    if (OPENWA_MUST_DELIVER) {
+      // Remove the stored code so the user can retry without hitting cooldown.
+      await supabaseAdmin.from('otp_requests').delete().eq('phone', phone);
+      const deliveryErr = new Error(
+        'Could not send the OTP via WhatsApp. Please try again shortly.'
+      );
       deliveryErr.status = 503;
+      deliveryErr.reason = 'whatsapp_unreachable';
       throw deliveryErr;
     }
   }
