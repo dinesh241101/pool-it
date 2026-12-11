@@ -87,7 +87,7 @@ class FirebaseAuthService {
       _initError = null;
       _initialized = true;
     } catch (e) {
-      // Never block app startup on Firebase: phone OTP must keep working.
+      // Never block app startup on Firebase auth initialization.
       _initError = e;
       debugPrint('Firebase initialization failed: $e');
     }
@@ -114,7 +114,7 @@ class FirebaseAuthService {
     if (_initError != null || Firebase.apps.isEmpty) {
       throw FirebaseAuthException(
         code: 'firebase-init-failed',
-        message: 'Google sign-in could not start. Please continue with phone OTP.',
+        message: 'Google sign-in could not start. Please try again.',
       );
     }
 

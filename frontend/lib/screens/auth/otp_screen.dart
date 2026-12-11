@@ -74,7 +74,7 @@ class _OtpScreenState extends State<OtpScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'OTP sent via WhatsApp to ${widget.phone}',
+                  'Verify the 6-digit code for ${widget.phone}',
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 24),

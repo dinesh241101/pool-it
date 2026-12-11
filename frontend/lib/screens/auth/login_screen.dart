@@ -254,7 +254,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(
                       width: double.infinity,
                       child: Text(
-                        'You will receive a 6-digit OTP via WhatsApp to verify your number.',
+                        'Verify your phone number to continue.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                       ),

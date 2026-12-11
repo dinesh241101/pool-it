@@ -1,6 +1,5 @@
 const crypto = require('crypto');
 const { supabaseAdmin, classifySupabaseError } = require('../config/supabase');
-const { sendWhatsAppText } = require('../config/openwa');
 const { verifyFirebaseIdToken } = require('../config/firebase');
 
 const OTP_TTL_SECONDS = parseInt(process.env.OTP_TTL_SECONDS || '300', 10);
@@ -14,9 +13,6 @@ const IS_PRODUCTION =
 // so it is opt-in only and never active in production.
 const QA_OTP_ENABLED = process.env.QA_OTP_ENABLED === 'true' && !IS_PRODUCTION;
 const FALLBACK_OTP = process.env.FALLBACK_OTP || '11111';
-// In production we must never claim an OTP was sent when WhatsApp delivery
-// failed; otherwise the user waits for a code that will never arrive.
-const OPENWA_MUST_DELIVER = IS_PRODUCTION || process.env.OPENWA_REQUIRED === 'true';
 const ADMIN_PHONES = (process.env.ADMIN_PHONES || '')
   .split(',')
   .map((s) => s.trim())
@@ -239,25 +235,9 @@ async function sendOtp(phone) {
     throw serviceError('OTP store', upsertErr);
   }
 
-  try {
-    await sendWhatsAppText(
-      phone,
-      `Your PoolIT OTP is ${code}. Valid for ${Math.round(OTP_TTL_SECONDS / 60)} minutes.`
-    );
-  } catch (err) {
-    console.error('OpenWA delivery failed:', err.message);
-    if (OPENWA_MUST_DELIVER) {
-      // Remove the stored code so the user can retry without hitting cooldown.
-      await supabaseAdmin.from('otp_requests').delete().eq('phone', phone);
-      const deliveryErr = new Error(
-        'Could not send the OTP via WhatsApp. Please try again shortly.'
-      );
-      deliveryErr.status = 503;
-      deliveryErr.reason = 'whatsapp_unreachable';
-      throw deliveryErr;
-    }
-  }
-
+  // Delivery is intentionally not handled here. The official OTP delivery path
+  // is Firebase phone auth on the client; the server only stores and verifies
+  // the code (or a QA fallback in non-production).
   return { expires_in: OTP_TTL_SECONDS };
 }
 
@@ -534,7 +514,7 @@ exports.sendOtp = async (req, res) => {
     }
 
     const result = await sendOtp(String(phone));
-    res.json({ message: 'OTP sent to WhatsApp', ...result });
+    res.json({ message: 'OTP created', ...result });
   } catch (error) {
     console.error('Send OTP error:', error);
     res.status(error.status || 500).json({
