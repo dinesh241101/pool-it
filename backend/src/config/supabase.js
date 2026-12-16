@@ -3,7 +3,38 @@ const { createClient } = require('@supabase/supabase-js');
 const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
 const supabaseServiceKey = (
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || ''
-).trim();
+).trim();-- Creates the otp_requests table required by the backend OTP auth flow.
+-- Safe to run multiple times.
+create table if not exists public.otp_requests (
+  phone        text primary key,
+  code_hash    text not null,
+  expires_at   timestamptz not null,
+  attempts     integer not null default 0,
+  last_sent_at timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+-- Add `code` column for compatibility with backends that store the hash in `code`.
+alter table public.otp_requests add column if not exists code text;
+
+-- Keep updated_at fresh.
+create or replace function public.set_updated_at()
+returns trigger language plpgsql
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists otp_requests_updated_at on public.otp_requests;
+create trigger otp_requests_updated_at
+  before update on public.otp_requests
+  for each row execute function public.set_updated_at();
+
+-- The backend uses the service role key (bypasses RLS). No anon/authenticated
+-- policies are required.
+
 
 const hasSupabaseCredentials = Boolean(supabaseUrl && supabaseServiceKey);
 const hasValidSupabaseUrl = /^https?:\/\//i.test(supabaseUrl);
@@ -49,7 +80,14 @@ function classifySupabaseError(err) {
   if (err?.status === 401 || lower.includes('invalid api key') || lower.includes('jwt')) {
     return 'supabase_auth_failed';
   }
-  if (lower.includes('could not find the table') || lower.includes('schema cache')) {
+  // Missing column (PostgREST schema cache) is different from missing table.
+  if (lower.includes('schema cache') && lower.includes('column')) {
+    return 'supabase_column_missing';
+  }
+  if (lower.includes('could not find the table')) {
+    return 'supabase_table_missing';
+  }
+  if (lower.includes('schema cache') && lower.includes('table')) {
     return 'supabase_table_missing';
   }
   if (lower.includes('relation') && lower.includes('does not exist')) {

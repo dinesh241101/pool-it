@@ -40,11 +40,14 @@ function serviceError(context, err) {
     reason,
   });
 
-  const e = new Error(
-    reason === 'supabase_table_missing'
-      ? 'OTP service is not set up on the server (missing database table).'
-      : 'OTP service is temporarily unavailable. Please try again shortly.'
-  );
+  let message = 'OTP service is temporarily unavailable. Please try again shortly.';
+  if (reason === 'supabase_table_missing') {
+    message = 'OTP service is not set up on the server (missing database table).';
+  } else if (reason === 'supabase_column_missing') {
+    message = 'OTP service database schema is out of date. Please apply the latest migration.';
+  }
+
+  const e = new Error(message);
   e.status = 503;
   e.reason = reason;
   return e;
@@ -258,45 +261,53 @@ async function verifyOtp(phone, otp) {
     .maybeSingle();
 
   if (fetchErr) {
-    throw serviceError('OTP lookup', fetchErr);
+    // QA fallback: allow the fixed OTP even when the otp_requests table is
+    // missing/misconfigured, but only in non-production with QA_OTP_ENABLED.
+    if (!(QA_OTP_ENABLED && otp === FALLBACK_OTP)) {
+      throw serviceError('OTP lookup', fetchErr);
+    }
+    console.warn('[auth] OTP lookup failed but QA fallback OTP accepted:', fetchErr.message);
   }
 
   const now = Date.now();
+  const qaMatch = QA_OTP_ENABLED && otp === FALLBACK_OTP;
 
   if (!record) {
-    const err = new Error('No OTP request found for this phone');
-    err.status = 400;
-    throw err;
-  }
+    if (!qaMatch) {
+      const err = new Error('No OTP request found for this phone');
+      err.status = 400;
+      throw err;
+    }
+    // QA fallback with no stored record: proceed without record checks.
+  } else {
+    if (new Date(record.expires_at).getTime() < now) {
+      await supabaseAdmin.from('otp_requests').delete().eq('phone', phone);
+      const err = new Error('OTP expired');
+      err.status = 400;
+      throw err;
+    }
 
-  if (new Date(record.expires_at).getTime() < now) {
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+      const err = new Error('Too many attempts, request a new OTP');
+      err.status = 429;
+      throw err;
+    }
+
+    const storedCode = record.code ?? record.code_hash;
+    const realMatch = typeof storedCode === 'string' && storedCode === sha256(otp);
+
+    if (!qaMatch && !realMatch) {
+      await supabaseAdmin
+        .from('otp_requests')
+        .update({ attempts: record.attempts + 1 })
+        .eq('phone', phone);
+      const err = new Error('Invalid OTP');
+      err.status = 400;
+      throw err;
+    }
+
     await supabaseAdmin.from('otp_requests').delete().eq('phone', phone);
-    const err = new Error('OTP expired');
-    err.status = 400;
-    throw err;
   }
-
-  if (record.attempts >= OTP_MAX_ATTEMPTS) {
-    const err = new Error('Too many attempts, request a new OTP');
-    err.status = 429;
-    throw err;
-  }
-
-  const storedCode = record.code ?? record.code_hash;
-  const qaMatch = QA_OTP_ENABLED && otp === FALLBACK_OTP;
-  const realMatch = typeof storedCode === 'string' && storedCode === sha256(otp);
-
-  if (!qaMatch && !realMatch) {
-    await supabaseAdmin
-      .from('otp_requests')
-      .update({ attempts: record.attempts + 1 })
-      .eq('phone', phone);
-    const err = new Error('Invalid OTP');
-    err.status = 400;
-    throw err;
-  }
-
-  await supabaseAdmin.from('otp_requests').delete().eq('phone', phone);
 
   const email = syntheticEmail(phone);
   const isAdmin = ADMIN_PHONES.includes(phone);
