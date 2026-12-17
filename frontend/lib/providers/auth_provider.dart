@@ -12,11 +12,16 @@ import '../core/services/cache_service.dart';
 class AuthProvider extends ChangeNotifier {
   UserModel? _currentUser;
   bool _isLoading = false;
+  bool _isInitialized = false;
   String? _error;
 
   UserModel? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
   bool get isLoading => _isLoading;
+  /// True once we've determined whether a persisted session exists and
+  /// restored the local user. AuthGate should show a loading screen until this
+  /// is true to avoid flashing login / blank states on app restart.
+  bool get isInitialized => _isInitialized;
   String? get error => _error;
   bool get isAdmin => _currentUser?.isAdmin ?? false;
 
@@ -25,18 +30,49 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> _init() async {
-    final session = Supabase.instance.client.auth.currentSession;
-    if (session != null) {
-      await _syncUser(session.user);
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session != null) {
+        await _syncUser(session.user);
+      }
+    } catch (e) {
+      debugPrint('AuthProvider._init restore error: $e');
+      // Fall back to any locally cached user so a transient network/profile
+      // error doesn't strand a logged-in user on a white/login screen.
+      await _restoreCachedUser();
+    } finally {
+      _isInitialized = true;
+      notifyListeners();
     }
-    Supabase.instance.client.auth.onAuthStateChange.listen((data) {
-      if (data.session != null) {
-        _syncUser(data.session!.user);
-      } else {
-        _currentUser = null;
-        notifyListeners();
+
+    Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+      try {
+        if (data.session != null) {
+          await _syncUser(data.session!.user);
+        } else {
+          _currentUser = null;
+          notifyListeners();
+        }
+      } catch (e) {
+        debugPrint('AuthProvider.onAuthStateChange error: $e');
+        if (data.session != null && _currentUser == null) {
+          await _restoreCachedUser();
+        }
       }
     });
+  }
+
+  Future<void> _restoreCachedUser() async {
+    try {
+      final cache = await CacheService.getInstance();
+      final cached = cache.readStale(AppConstants.storageKeyCurrentUser);
+      if (cached is Map) {
+        _currentUser = UserModel.fromJson(Map<String, dynamic>.from(cached));
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('AuthProvider._restoreCachedUser error: $e');
+    }
   }
 
   Future<void> _syncUser(User supabaseUser, {bool forceRefresh = false}) async {
@@ -52,6 +88,9 @@ class AuthProvider extends ChangeNotifier {
       isDriver: metadata['is_driver'] as bool? ?? false,
       isAdmin: metadata['is_admin'] as bool? ?? false,
     );
+    // Notify early so AuthGate can route to HomeScreen immediately on reopen
+    // (before the profile network fetch completes).
+    notifyListeners();
 
     final cacheKey = 'profile:${supabaseUser.id}';
     final cache = await CacheService.getInstance();
@@ -63,16 +102,19 @@ class AuthProvider extends ChangeNotifier {
     }
 
     if (row == null) {
-      final profile = await SupabaseService.fetchProfile(supabaseUser.id);
-      if (profile != null) {
-        row = profile.toJson();
-        await cache.put(cacheKey, row);
+      try {
+        final profile = await SupabaseService.fetchProfile(supabaseUser.id);
+        if (profile != null) {
+          row = profile.toJson();
+          await cache.put(cacheKey, row);
+        }
+      } catch (e) {
+        debugPrint('_syncUser profile fetch failed (using session/cache fallback): $e');
       }
     }
 
     if (row != null) {
-      String? nonEmpty(String? value) =>
-          value is String && value.isNotEmpty ? value : null;
+      String? nonEmpty(String? value) => value != null && value.isNotEmpty ? value : null;
       _currentUser = _currentUser!.copyWith(
         name: nonEmpty(row['name'] as String?) ?? _currentUser!.name,
         email: nonEmpty(row['email'] as String?) ?? _currentUser!.email,
@@ -86,11 +128,15 @@ class AuthProvider extends ChangeNotifier {
 
     // Keep a device-side copy of the signed-in user (Google or phone).
     // logout() clears it together with the rest of the cache.
-    await cache.put(
-      AppConstants.storageKeyCurrentUser,
-      _currentUser!.toJson(),
-      ttl: const Duration(days: 365),
-    );
+    try {
+      await cache.put(
+        AppConstants.storageKeyCurrentUser,
+        _currentUser!.toJson(),
+        ttl: const Duration(days: 365),
+      );
+    } catch (e) {
+      debugPrint('_syncUser cache write failed: $e');
+    }
 
     notifyListeners();
   }
