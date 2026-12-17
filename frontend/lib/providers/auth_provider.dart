@@ -14,6 +14,10 @@ class AuthProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isInitialized = false;
   String? _error;
+  // Local onboarding state (persisted per-user in cache).
+  String _role = ''; // passenger | rider | both
+  bool _riderVerified = false;
+  bool _onboardingLoaded = false;
 
   UserModel? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
@@ -24,6 +28,13 @@ class AuthProvider extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
   String? get error => _error;
   bool get isAdmin => _currentUser?.isAdmin ?? false;
+
+  String get role => _role;
+  bool get hasSelectedRole => _role.isNotEmpty;
+  bool get isRiderVerified => _riderVerified;
+  bool get canOfferRides => _role == 'rider' || _role == 'both';
+  bool get canBookRides => _role == 'passenger' || _role == 'both' || _role.isEmpty;
+  bool get onboardingLoaded => _onboardingLoaded;
 
   AuthProvider() {
     _init();
@@ -68,11 +79,58 @@ class AuthProvider extends ChangeNotifier {
       final cached = cache.readStale(AppConstants.storageKeyCurrentUser);
       if (cached is Map) {
         _currentUser = UserModel.fromJson(Map<String, dynamic>.from(cached));
+        await _loadOnboardingState(_currentUser!.id);
         notifyListeners();
       }
     } catch (e) {
       debugPrint('AuthProvider._restoreCachedUser error: $e');
     }
+  }
+
+  Future<void> _loadOnboardingState(String userId) async {
+    try {
+      final cache = await CacheService.getInstance();
+      final cached = cache.readStale('onboarding:$userId');
+      if (cached is Map) {
+        _role = (cached['role'] as String?) ?? _role;
+        _riderVerified = (cached['riderVerified'] as bool?) ?? _riderVerified;
+      }
+      _onboardingLoaded = true;
+    } catch (e) {
+      debugPrint('_loadOnboardingState error: $e');
+      _onboardingLoaded = true;
+    }
+  }
+
+  Future<void> _saveOnboardingState() async {
+    final user = _currentUser;
+    if (user == null) return;
+    try {
+      final cache = await CacheService.getInstance();
+      await cache.put('onboarding:${user.id}', {
+        'role': _role,
+        'riderVerified': _riderVerified,
+      }, ttl: const Duration(days: 365));
+    } catch (e) {
+      debugPrint('_saveOnboardingState error: $e');
+    }
+  }
+
+  Future<void> setRole(String role) async {
+    _role = role;
+    final shouldBeDriver = role == 'rider' || role == 'both';
+    if (_currentUser != null && _currentUser!.isDriver != shouldBeDriver) {
+      _currentUser = _currentUser!.copyWith(isDriver: shouldBeDriver);
+      try { await SupabaseService.updateIsDriver(_currentUser!.id, shouldBeDriver); } catch (_) {}
+    }
+    await _saveOnboardingState();
+    notifyListeners();
+  }
+
+  Future<void> setRiderVerified(bool value) async {
+    _riderVerified = value;
+    await _saveOnboardingState();
+    notifyListeners();
   }
 
   Future<void> _syncUser(User supabaseUser, {bool forceRefresh = false}) async {
@@ -87,6 +145,11 @@ class AuthProvider extends ChangeNotifier {
       profilePic: metadata['profile_pic'] as String? ?? '',
       isDriver: metadata['is_driver'] as bool? ?? false,
       isAdmin: metadata['is_admin'] as bool? ?? false,
+      gender: metadata['gender'] as String? ?? '',
+      homeArea: metadata['home_area'] as String? ?? '',
+      showPhone: metadata['show_phone'] as bool? ?? false,
+      language: metadata['language'] as String? ?? 'English',
+      emergencyContact: metadata['emergency_contact'] as String? ?? '',
     );
     // Notify early so AuthGate can route to HomeScreen immediately on reopen
     // (before the profile network fetch completes).
@@ -123,6 +186,11 @@ class AuthProvider extends ChangeNotifier {
         profilePic: nonEmpty(row['profilePic'] as String?) ?? _currentUser!.profilePic,
         isDriver: row['isDriver'] as bool? ?? _currentUser!.isDriver,
         isAdmin: row['isAdmin'] as bool? ?? _currentUser!.isAdmin,
+        gender: nonEmpty(row['gender'] as String?) ?? _currentUser!.gender,
+        homeArea: nonEmpty(row['homeArea'] as String?) ?? _currentUser!.homeArea,
+        showPhone: row['showPhone'] as bool? ?? _currentUser!.showPhone,
+        language: nonEmpty(row['language'] as String?) ?? _currentUser!.language,
+        emergencyContact: nonEmpty(row['emergencyContact'] as String?) ?? _currentUser!.emergencyContact,
       );
     }
 
@@ -138,6 +206,12 @@ class AuthProvider extends ChangeNotifier {
       debugPrint('_syncUser cache write failed: $e');
     }
 
+    await _loadOnboardingState(supabaseUser.id);
+    // Default role from legacy isDriver flag when no explicit choice stored.
+    if (_role.isEmpty) {
+      _role = _currentUser!.isDriver ? 'both' : 'passenger';
+      await _saveOnboardingState();
+    }
     notifyListeners();
   }
 
@@ -274,7 +348,15 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> updateProfile({String? name, String? email, String? emergencyContact}) async {
+  Future<void> updateProfile({
+    String? name,
+    String? email,
+    String? emergencyContact,
+    String? gender,
+    String? homeArea,
+    bool? showPhone,
+    String? language,
+  }) async {
     _isLoading = true;
     notifyListeners();
 
@@ -282,20 +364,33 @@ class AuthProvider extends ChangeNotifier {
       final metadata = <String, dynamic>{};
       if (name != null) metadata['name'] = name;
       if (email != null) metadata['email'] = email;
+      if (gender != null) metadata['gender'] = gender;
+      if (homeArea != null) metadata['home_area'] = homeArea;
+      if (showPhone != null) metadata['show_phone'] = showPhone;
+      if (language != null) metadata['language'] = language;
+      if (emergencyContact != null) metadata['emergency_contact'] = emergencyContact;
       if (metadata.isNotEmpty) {
         await Supabase.instance.client.auth.updateUser(UserAttributes(data: metadata));
       }
 
+      _currentUser = _currentUser!.copyWith(
+        name: name,
+        email: email,
+        emergencyContact: emergencyContact,
+        gender: gender,
+        homeArea: homeArea,
+        showPhone: showPhone,
+        language: language,
+      );
+
       if (name != null) {
-        _currentUser = _currentUser!.copyWith(name: name);
         await SupabaseService.updateProfileName(_currentUser!.id, name);
       }
-      if (email != null) {
-        _currentUser = _currentUser!.copyWith(email: email);
-      }
 
+      // Persist full profile locally (works even if backend has no extra columns).
       final cache = await CacheService.getInstance();
-      await cache.remove('profile:${_currentUser!.id}');
+      await cache.put('profile:${_currentUser!.id}', _currentUser!.toJson(), ttl: const Duration(days: 365));
+      await cache.put(AppConstants.storageKeyCurrentUser, _currentUser!.toJson(), ttl: const Duration(days: 365));
       notifyListeners();
     } catch (e) {
       debugPrint('updateProfile error: $e');
@@ -322,6 +417,9 @@ class AuthProvider extends ChangeNotifier {
     await Supabase.instance.client.auth.signOut();
     _currentUser = null;
     _error = null;
+    _role = '';
+    _riderVerified = false;
+    _onboardingLoaded = false;
     final cache = await CacheService.getInstance();
     await cache.clearAll();
     notifyListeners();

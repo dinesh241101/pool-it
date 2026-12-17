@@ -12,7 +12,8 @@ import 'profile_setup_screen.dart';
 import '../home/home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final bool startSignUp;
+  const LoginScreen({super.key, this.startSignUp = false});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -22,7 +23,13 @@ class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
-  bool _isSignUp = false;
+  late bool _isSignUp;
+
+  @override
+  void initState() {
+    super.initState();
+    _isSignUp = widget.startSignUp;
+  }
 
   @override
   void dispose() {

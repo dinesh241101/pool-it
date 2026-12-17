@@ -10,6 +10,10 @@ class UserModel {
   final bool isLicenseVerified;
   final bool isDriver;
   final bool isAdmin;
+  final String gender;
+  final String homeArea;
+  final bool showPhone;
+  final String language;
   final DateTime createdAt;
 
   UserModel({
@@ -24,6 +28,10 @@ class UserModel {
     this.isLicenseVerified = false,
     this.isDriver = false,
     this.isAdmin = false,
+    this.gender = '',
+    this.homeArea = '',
+    this.showPhone = false,
+    this.language = 'English',
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -39,6 +47,10 @@ class UserModel {
     'isLicenseVerified': isLicenseVerified,
     'isDriver': isDriver,
     'isAdmin': isAdmin,
+    'gender': gender,
+    'homeArea': homeArea,
+    'showPhone': showPhone,
+    'language': language,
     'createdAt': createdAt.toIso8601String(),
   };
 
@@ -54,6 +66,10 @@ class UserModel {
     isLicenseVerified: json['isLicenseVerified'] ?? false,
     isDriver: json['isDriver'] ?? false,
     isAdmin: json['isAdmin'] ?? false,
+    gender: json['gender'] ?? '',
+    homeArea: json['homeArea'] ?? '',
+    showPhone: json['showPhone'] ?? false,
+    language: json['language'] ?? 'English',
     createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt']) : null,
   );
 
@@ -67,6 +83,10 @@ class UserModel {
     bool? isLicenseVerified,
     bool? isDriver,
     bool? isAdmin,
+    String? gender,
+    String? homeArea,
+    bool? showPhone,
+    String? language,
   }) => UserModel(
     id: id,
     phone: phone,
@@ -79,6 +99,10 @@ class UserModel {
     isLicenseVerified: isLicenseVerified ?? this.isLicenseVerified,
     isDriver: isDriver ?? this.isDriver,
     isAdmin: isAdmin ?? this.isAdmin,
+    gender: gender ?? this.gender,
+    homeArea: homeArea ?? this.homeArea,
+    showPhone: showPhone ?? this.showPhone,
+    language: language ?? this.language,
     createdAt: createdAt,
   );
 }

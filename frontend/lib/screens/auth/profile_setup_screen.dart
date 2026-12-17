@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
-import '../home/home_screen.dart';
+import '../onboarding/role_selection_screen.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
@@ -15,7 +15,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _emergencyController = TextEditingController();
+  final _homeAreaController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  String _gender = '';
   bool _isLoading = false;
 
   @override
@@ -23,6 +25,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _emergencyController.dispose();
+    _homeAreaController.dispose();
     super.dispose();
   }
 
@@ -33,9 +36,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       name: _nameController.text.trim(),
       email: _emailController.text.trim(),
       emergencyContact: _emergencyController.text.trim(),
+      gender: _gender,
+      homeArea: _homeAreaController.text.trim(),
     );
     if (!mounted) return;
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomeScreen()));
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const RoleSelectionScreen()));
   }
 
   @override
@@ -88,6 +93,23 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  value: _gender.isEmpty ? null : _gender,
+                  decoration: const InputDecoration(labelText: 'Gender (optional)', prefixIcon: Icon(Icons.wc)),
+                  items: const [
+                    DropdownMenuItem(value: 'Female', child: Text('Female')),
+                    DropdownMenuItem(value: 'Male', child: Text('Male')),
+                    DropdownMenuItem(value: 'Non-binary', child: Text('Non-binary')),
+                    DropdownMenuItem(value: 'Prefer not to say', child: Text('Prefer not to say')),
+                  ],
+                  onChanged: (v) => setState(() => _gender = v ?? ''),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _homeAreaController,
+                  decoration: const InputDecoration(labelText: 'Home area (optional)', prefixIcon: Icon(Icons.home_outlined)),
+                ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _emergencyController,
                   keyboardType: TextInputType.phone,
@@ -95,7 +117,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Emergency Contact',
                     counterText: '',
-                    prefixIcon: Icon(Icons.phone),
+                    prefixIcon: Icon(Icons.contact_phone_outlined),
                   ),
                 ),
                 const SizedBox(height: 24),

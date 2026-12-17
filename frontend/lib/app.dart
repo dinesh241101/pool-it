@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
-import 'screens/auth/login_screen.dart';
 import 'screens/home/home_screen.dart';
+import 'screens/onboarding/welcome_screen.dart';
 import 'screens/splash_screen.dart';
 
 class RideMateApp extends StatelessWidget {
@@ -40,7 +40,7 @@ class AuthGate extends StatelessWidget {
     if (authProvider.isLoggedIn) {
       return const HomeScreen();
     }
-    return const LoginScreen();
+    return const WelcomeScreen();
   }
 }
 

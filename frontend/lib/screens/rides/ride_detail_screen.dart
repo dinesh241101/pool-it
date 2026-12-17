@@ -6,6 +6,7 @@ import '../../models/ride_model.dart';
 import '../../models/booking_model.dart';
 import '../../core/theme/app_theme.dart';
 import '../chat/chat_screen.dart';
+import '../tracking/live_tracking_screen.dart';
 
 class RideDetailScreen extends StatefulWidget {
   final RideModel ride;
@@ -200,6 +201,15 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
               ),
             ),
             const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveTrackingScreen(ride: ride, isDriver: isDriver))),
+                icon: const Icon(Icons.my_location),
+                label: const Text('Open live tracking'),
+              ),
+            ),
+            const SizedBox(height: 12),
             if (isDriver)
               _buildDriverSection()
             else if (ride.seats > 0) ...[

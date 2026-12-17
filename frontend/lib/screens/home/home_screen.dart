@@ -1,4 +1,3 @@
-import 'package:chucker_flutter/chucker_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
@@ -14,6 +13,10 @@ import '../rides/ride_detail_screen.dart';
 import '../chat/chat_screen.dart';
 import '../quiz/quiz_screen.dart';
 import '../admin/admin_config_screen.dart';
+import '../tracking/live_tracking_screen.dart';
+import '../notifications/notifications_screen.dart';
+import '../onboarding/rider_verification_screen.dart';
+import '../profile/profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -23,6 +26,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final List<AppNotification> _notifications = [
+    const AppNotification('Welcome to Pool-It', 'Set your role and start sharing routes safely.', 'now', Icons.info_outline, AppTheme.primaryColor),
+  ];
   @override
   void initState() {
     super.initState();
@@ -55,17 +61,29 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminConfigScreen()));
   }
 
+  Widget _topIcon(IconData icon, String tooltip, VoidCallback onPressed) {
+    return Container(
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(12)),
+      child: IconButton(icon: Icon(icon, color: Colors.white), tooltip: tooltip, onPressed: onPressed),
+    );
+  }
+
+  void _pushNotification(AppNotification n) {
+    setState(() => _notifications.insert(0, n));
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final rideProv = context.watch<RideProvider>();
     final user = auth.currentUser;
+    final roleLabel = auth.role == 'rider' ? 'Rider mode' : auth.role == 'both' ? 'Passenger + Rider' : 'Passenger mode';
 
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 180,
+            expandedHeight: 190,
             floating: false,
             pinned: true,
             flexibleSpace: FlexibleSpaceBar(
@@ -86,74 +104,36 @@ class _HomeScreenState extends State<HomeScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Hello, ${user?.name ?? 'User'}!',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.bold,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Hello, ${user?.name ?? 'User'}!',
+                                    style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  user?.isDriver == true ? 'Driver Mode' : 'Rider Mode',
-                                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 14),
-                                ),
-                              ],
+                                  const SizedBox(height: 4),
+                                  Text(roleLabel, style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14)),
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
+                                    child: Text(auth.isRiderVerified ? 'Rider verified' : 'Passenger ready • Rider verification pending', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                                  ),
+                                ],
+                              ),
                             ),
                             Row(
                               children: [
                                 if (user?.isAdmin == true) ...[
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.2),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: IconButton(
-                                      icon: const Icon(Icons.admin_panel_settings, color: Colors.white),
-                                      tooltip: 'Admin Settings',
-                                      onPressed: _openAdminConfig,
-                                    ),
-                                  ),
+                                  _topIcon(Icons.admin_panel_settings, 'Admin Settings', _openAdminConfig),
                                   const SizedBox(width: 8),
                                 ],
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: IconButton(
-                                    icon: const Icon(Icons.swap_horiz, color: Colors.white),
-                                    tooltip: user?.isDriver == true ? 'Switch to Rider' : 'Switch to Driver',
-                                    onPressed: () => auth.toggleDriverMode(),
-                                  ),
-                                ),
+                                _topIcon(Icons.notifications_outlined, 'Notifications', () => Navigator.push(context, MaterialPageRoute(builder: (_) => NotificationsScreen(notifications: _notifications)))),
                                 const SizedBox(width: 8),
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: IconButton(
-                                    icon: const Icon(Icons.bug_report, color: Colors.white),
-                                    tooltip: 'Network Inspector',
-                                    onPressed: ChuckerFlutter.showChuckerScreen,
-                                  ),
-                                ),
+                                _topIcon(Icons.person_outline, 'Profile & settings', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()))),
                                 const SizedBox(width: 8),
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: IconButton(
-                                    icon: const Icon(Icons.logout, color: Colors.white),
-                                    onPressed: () => auth.logout(),
-                                  ),
-                                ),
+                                _topIcon(Icons.swap_horiz, 'Switch role mode', () => auth.toggleDriverMode()),
                               ],
                             ),
                           ],
@@ -187,11 +167,31 @@ class _HomeScreenState extends State<HomeScreen> {
                       color: AppTheme.primaryColor,
                       gradientColors: const [Color(0xFF43A047), Color(0xFF2E7D32)],
                       onTap: () {
+                        if (!auth.canOfferRides) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Switch to Rider/Both role to offer rides.')));
+                          return;
+                        }
+                        if (!auth.isRiderVerified) {
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const RiderVerificationScreen()));
+                          return;
+                        }
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateRideScreen()));
                       },
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: _QuickActionCard(
+                icon: Icons.shield_outlined,
+                label: 'Safety centre (SOS & trip share)',
+                color: AppTheme.errorColor,
+                gradientColors: const [Color(0xFFE53935), Color(0xFFC62828)],
+                onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('SOS shares live location with emergency contacts (demo). Use Live trip screen during an active ride.'))),
               ),
             ),
           ),
@@ -303,9 +303,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ...upcomingItems.map(
             (item) => _RideCard(
               item: item,
-              onTap: () =>
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => RideDetailScreen(ride: item.ride))),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RideDetailScreen(ride: item.ride))),
               onChat: () => _openChat(context, item),
+              onTrack: () => _openTracking(context, item),
+              onStartRoute: item.isDriver ? () => _startRoute(context, item) : null,
             ),
           ),
         ],
@@ -327,9 +328,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ...completedItems.map(
             (item) => _RideCard(
               item: item,
-              onTap: () =>
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => RideDetailScreen(ride: item.ride))),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RideDetailScreen(ride: item.ride))),
               onChat: () => _openChat(context, item),
+              onTrack: () => _openTracking(context, item),
+              onStartRoute: null,
             ),
           ),
           const SizedBox(height: 16),
@@ -348,6 +350,22 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => ChatScreen(ride: ride, chatPartnerName: chatPartnerName, chatPartnerId: chatPartnerId),
       ),
     );
+  }
+
+  void _openTracking(BuildContext context, _RideItem item) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => LiveTrackingScreen(ride: item.ride, isDriver: item.isDriver)));
+  }
+
+  void _startRoute(BuildContext context, _RideItem item) {
+    _pushNotification(AppNotification(
+      'Your ride is starting now',
+      'Driver ${item.ride.driverName} started ${item.ride.source} → ${item.ride.destination}. Pickup at ${item.ride.source}.',
+      'now',
+      Icons.directions_car,
+      AppTheme.primaryColor,
+    ));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Passengers notified: "Your ride is starting now". Live location sharing is on.')));
+    _openTracking(context, item);
   }
 }
 
@@ -411,8 +429,10 @@ class _RideCard extends StatelessWidget {
   final _RideItem item;
   final VoidCallback onTap;
   final VoidCallback onChat;
+  final VoidCallback onTrack;
+  final VoidCallback? onStartRoute;
 
-  const _RideCard({required this.item, required this.onTap, required this.onChat});
+  const _RideCard({required this.item, required this.onTap, required this.onChat, required this.onTrack, this.onStartRoute});
 
   @override
   Widget build(BuildContext context) {
@@ -492,36 +512,35 @@ class _RideCard extends StatelessWidget {
                   children: [
                     Icon(Icons.access_time, size: 14, color: AppTheme.textSecondary),
                     const SizedBox(width: 4),
-                    Text(_formatDateTime(ride.dateTime), style: TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+                    Expanded(child: Text(_formatDateTime(ride.dateTime), style: TextStyle(color: AppTheme.textSecondary, fontSize: 12), overflow: TextOverflow.ellipsis)),
                     if (!item.isDriver && item.booking != null) ...[
-                      const SizedBox(width: 16),
                       Icon(Icons.event_seat, size: 14, color: AppTheme.textSecondary),
                       const SizedBox(width: 4),
-                      Text(
-                        '${item.booking!.seatsBooked} seat(s)',
-                        style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-                      ),
+                      Text('${item.booking!.seatsBooked} seat(s)', style: TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+                      const SizedBox(width: 8),
                     ],
-                    const Spacer(),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: isCompleted ? Colors.grey.shade100 : AppTheme.primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: IconButton(
-                        icon: Icon(
-                          Icons.chat_bubble_outline,
-                          size: 20,
-                          color: isCompleted ? Colors.grey.shade600 : AppTheme.primaryColor,
-                        ),
-                        onPressed: onChat,
-                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                        padding: EdgeInsets.zero,
-                        tooltip: isCompleted ? 'View Chat' : 'Chat',
-                      ),
+                    TextButton.icon(onPressed: onTrack, icon: const Icon(Icons.my_location, size: 16), label: const Text('Track'), style: TextButton.styleFrom(visualDensity: VisualDensity.compact)),
+                    IconButton(
+                      icon: Icon(Icons.chat_bubble_outline, size: 20, color: isCompleted ? Colors.grey.shade600 : AppTheme.primaryColor),
+                      onPressed: onChat,
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
+                      tooltip: isCompleted ? 'View Chat' : 'Chat',
                     ),
                   ],
                 ),
+                if (onStartRoute != null) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: onStartRoute,
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('Start Route (notify passengers)'),
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 44)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
