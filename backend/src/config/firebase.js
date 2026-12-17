@@ -14,6 +14,7 @@ function loadAdmin() {
     console.error('[firebase] firebase-admin failed to load:', err.message);
     const e = new Error('Google sign-in is not available on the server');
     e.status = 503;
+    e.cause = err;
     throw e;
   }
 }
@@ -58,4 +59,44 @@ async function verifyFirebaseIdToken(idToken) {
   return auth.verifyIdToken(idToken, true);
 }
 
-module.exports = { getFirebaseApp, verifyFirebaseIdToken };
+// Safe, secret-free snapshot for /api/health. It answers "is Google sign-in
+// wired up on the server?" without ever returning credential values.
+function getFirebaseStatus() {
+  const result = {
+    ready: false,
+    reason: 'not_configured',
+    detail: '',
+  };
+
+  try {
+    loadAdmin();
+  } catch (err) {
+    result.reason = 'module_load_failed';
+    const cause = err?.cause || err;
+    if (cause?.code === 'ERR_MODULE_NOT_FOUND' || /cannot find module/i.test(cause?.message || '')) {
+      result.detail = 'firebase-admin is not installed in the deployment';
+    } else if (cause?.code === 'ERR_REQUIRE_ESM' || /es module/i.test(cause?.message || '')) {
+      result.detail = 'Node runtime is too old; firebase-admin 14 requires Node 22.x';
+    } else {
+      result.detail = 'firebase-admin failed to load: ' + (cause?.message || err?.message || 'unknown error');
+    }
+    return result;
+  }
+
+  const hasCredentials = Boolean(
+    process.env.FIREBASE_PROJECT_ID &&
+      process.env.FIREBASE_CLIENT_EMAIL &&
+      process.env.FIREBASE_PRIVATE_KEY
+  );
+  if (!hasCredentials && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    result.detail =
+      'Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in the server environment';
+    return result;
+  }
+
+  result.ready = true;
+  result.reason = 'ok';
+  return result;
+}
+
+module.exports = { getFirebaseApp, verifyFirebaseIdToken, getFirebaseStatus };

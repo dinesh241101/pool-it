@@ -9,6 +9,7 @@ const rideRoutes = require('./routes/rideRoutes');
 const userRoutes = require('./routes/userRoutes');
 const prisma = require('./config/database');
 const { isSupabaseConfigured, checkSupabase } = require('./config/supabase');
+const { getFirebaseStatus } = require('./config/firebase');
 
 const app = express();
 
@@ -49,6 +50,7 @@ app.get('/api/health', (req, res) => {
     env: process.env.VERCEL_ENV || process.env.NODE_ENV || 'unknown',
     supabase: isSupabaseConfigured() ? 'configured' : 'not_configured',
     database: prisma.isDatabaseReady() ? 'ready' : 'unavailable',
+    firebase: getFirebaseStatus(),
   });
 });
 

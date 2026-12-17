@@ -3,6 +3,8 @@ class UserModel {
   final String name;
   final String phone;
   final String email;
+  final String authProvider;
+  final String firebaseUid;
   final String profilePic;
   final String emergencyContact;
   final bool isLicenseVerified;
@@ -15,6 +17,8 @@ class UserModel {
     required this.name,
     required this.phone,
     this.email = '',
+    this.authProvider = '',
+    this.firebaseUid = '',
     this.profilePic = '',
     this.emergencyContact = '',
     this.isLicenseVerified = false,
@@ -28,6 +32,8 @@ class UserModel {
     'name': name,
     'phone': phone,
     'email': email,
+    'authProvider': authProvider,
+    'firebaseUid': firebaseUid,
     'profilePic': profilePic,
     'emergencyContact': emergencyContact,
     'isLicenseVerified': isLicenseVerified,
@@ -41,6 +47,8 @@ class UserModel {
     name: json['name'] ?? '',
     phone: json['phone'] ?? '',
     email: json['email'] ?? '',
+    authProvider: json['authProvider'] ?? '',
+    firebaseUid: json['firebaseUid'] ?? '',
     profilePic: json['profilePic'] ?? '',
     emergencyContact: json['emergencyContact'] ?? '',
     isLicenseVerified: json['isLicenseVerified'] ?? false,
@@ -52,6 +60,8 @@ class UserModel {
   UserModel copyWith({
     String? name,
     String? email,
+    String? authProvider,
+    String? firebaseUid,
     String? profilePic,
     String? emergencyContact,
     bool? isLicenseVerified,
@@ -62,6 +72,8 @@ class UserModel {
     phone: phone,
     name: name ?? this.name,
     email: email ?? this.email,
+    authProvider: authProvider ?? this.authProvider,
+    firebaseUid: firebaseUid ?? this.firebaseUid,
     profilePic: profilePic ?? this.profilePic,
     emergencyContact: emergencyContact ?? this.emergencyContact,
     isLicenseVerified: isLicenseVerified ?? this.isLicenseVerified,

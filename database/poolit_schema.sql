@@ -36,24 +36,37 @@ do $$ begin create type vehicle_verification_status as enum ('pending', 'verifie
 -- Tables
 -- ---------------------------------------------------------------------------
 create table if not exists public.profiles (
-  id         uuid primary key references auth.users (id) on delete cascade,
-  full_name  text not null default '',
-  phone      text,
-  avatar_url text,
-  is_admin   boolean not null default false,
-  is_driver  boolean not null default false,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  id            uuid primary key references auth.users (id) on delete cascade,
+  full_name     text not null default '',
+  phone         text,
+  email         text,
+  avatar_url    text,
+  auth_provider text,
+  firebase_uid  text,
+  is_admin      boolean not null default false,
+  is_driver     boolean not null default false,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
 );
+
+-- Upgrade existing databases with the newer columns.
+alter table public.profiles add column if not exists email text;
+alter table public.profiles add column if not exists auth_provider text;
+alter table public.profiles add column if not exists firebase_uid text;
 
 create table if not exists public.otp_requests (
   phone        text primary key,
-  code_hash    text not null,
+  code         text,
+  code_hash    text,
   expires_at   timestamptz not null,
   attempts     integer not null default 0,
   last_sent_at timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
+
+alter table public.otp_requests add column if not exists code text;
+alter table public.otp_requests add column if not exists code_hash text;
+alter table public.otp_requests alter column code_hash drop not null;
 
 create table if not exists public.vehicles (
   id                  uuid primary key default gen_random_uuid(),

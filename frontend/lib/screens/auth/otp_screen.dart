@@ -28,18 +28,20 @@ class _OtpScreenState extends State<OtpScreen> {
   Future<void> _verifyOtp() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
-    final success = await context.read<AuthProvider>().verifyOtp(widget.phone, _otpController.text.trim());
+    final auth = context.read<AuthProvider>();
+    final success = await auth.verifyOtp(widget.phone, _otpController.text.trim());
     if (!mounted) return;
     setState(() => _isLoading = false);
     if (success) {
-      final auth = context.read<AuthProvider>();
       if (auth.currentUser?.name.isEmpty == true) {
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileSetupScreen()));
       } else {
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomeScreen()));
       }
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid OTP. Please try again.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(auth.error ?? 'Invalid OTP. Please try again.')),
+      );
     }
   }
 

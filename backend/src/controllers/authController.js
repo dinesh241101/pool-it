@@ -223,24 +223,24 @@ async function sendOtp(phone) {
     throw err;
   }
 
-  const payload = {
+  // `code` holds the plain 6-digit OTP (e.g. 123456); `code_hash` keeps the
+  // SHA-256 copy so verification stays compatible with the older schema.
+  const base = {
     phone,
-    code: sha256(code),
     expires_at: expiresAt,
     attempts: 0,
     last_sent_at: new Date().toISOString(),
   };
-  let { error: upsertErr } = await supabaseAdmin
-    .from('otp_requests')
-    .upsert(payload, { onConflict: 'phone' });
-
-  // Backward compat: older schema used `code_hash` column name.
-  if (upsertErr && /code_hash|column/i.test(upsertErr.message || '') && /schema cache|column/.test((upsertErr.message||'').toLowerCase())) {
-    const legacy = { ...payload, code_hash: payload.code };
-    delete legacy.code;
+  let upsertErr = null;
+  for (const fields of [
+    { code, code_hash: sha256(code) },
+    { code }, // table has no code_hash column
+    { code_hash: sha256(code) }, // legacy table: only the hash column exists
+  ]) {
     ({ error: upsertErr } = await supabaseAdmin
       .from('otp_requests')
-      .upsert(legacy, { onConflict: 'phone' }));
+      .upsert({ ...base, ...fields }, { onConflict: 'phone' }));
+    if (!upsertErr) break;
   }
 
   if (upsertErr) {
@@ -293,8 +293,14 @@ async function verifyOtp(phone, otp) {
       throw err;
     }
 
-    const storedCode = record.code ?? record.code_hash;
-    const realMatch = typeof storedCode === 'string' && storedCode === sha256(otp);
+    // Accept the plain 6-digit code, its hash, and the legacy layout where the
+    // hash was written into the `code` column.
+    const storedPlain = typeof record.code === 'string' ? record.code : null;
+    const storedHash = typeof record.code_hash === 'string' ? record.code_hash : null;
+    const realMatch =
+      storedPlain === otp ||
+      storedPlain === sha256(otp) ||
+      (storedHash != null && storedHash === sha256(otp));
 
     if (!qaMatch && !realMatch) {
       await supabaseAdmin
@@ -471,13 +477,29 @@ async function signInWithFirebase(idToken) {
     }
   }
 
-  const profileFields = { id: authUser.id };
+  // Persist the Google identity in profiles, not only in auth.users metadata.
+  const profileFields = {
+    id: authUser.id,
+    email,
+    auth_provider: 'google',
+    firebase_uid: firebaseUid,
+  };
   if (name) profileFields.full_name = name;
   if (picture) profileFields.avatar_url = picture;
 
-  const { error: profErr } = await supabaseAdmin
+  let { error: profErr } = await supabaseAdmin
     .from('profiles')
     .upsert(profileFields, { onConflict: 'id' });
+
+  // Older databases do not have the Google identity columns yet.
+  if (profErr && /schema cache|column/i.test(profErr.message || '')) {
+    const basicFields = { id: authUser.id };
+    if (name) basicFields.full_name = name;
+    if (picture) basicFields.avatar_url = picture;
+    ({ error: profErr } = await supabaseAdmin
+      .from('profiles')
+      .upsert(basicFields, { onConflict: 'id' }));
+  }
   if (profErr) throw serviceError('profile upsert', profErr);
 
   const tokenHash = await generateLoginToken(authUser, email);

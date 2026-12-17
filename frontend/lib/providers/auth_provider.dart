@@ -40,14 +40,17 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> _syncUser(User supabaseUser, {bool forceRefresh = false}) async {
+    final metadata = supabaseUser.userMetadata ?? const <String, dynamic>{};
     _currentUser = UserModel(
       id: supabaseUser.id,
-      name: supabaseUser.userMetadata?['name'] as String? ?? '',
+      name: metadata['name'] as String? ?? '',
       phone: (supabaseUser.phone ?? '').replaceAll('+91', ''),
-      email: supabaseUser.email ?? '',
-      profilePic: supabaseUser.userMetadata?['profile_pic'] as String? ?? '',
-      isDriver: supabaseUser.userMetadata?['is_driver'] as bool? ?? false,
-      isAdmin: supabaseUser.userMetadata?['is_admin'] as bool? ?? false,
+      email: supabaseUser.email ?? (metadata['email'] as String?) ?? '',
+      authProvider: metadata['auth_provider'] as String? ?? '',
+      firebaseUid: metadata['firebase_uid'] as String? ?? '',
+      profilePic: metadata['profile_pic'] as String? ?? '',
+      isDriver: metadata['is_driver'] as bool? ?? false,
+      isAdmin: metadata['is_admin'] as bool? ?? false,
     );
 
     final cacheKey = 'profile:${supabaseUser.id}';
@@ -68,12 +71,26 @@ class AuthProvider extends ChangeNotifier {
     }
 
     if (row != null) {
+      String? nonEmpty(String? value) =>
+          value is String && value.isNotEmpty ? value : null;
       _currentUser = _currentUser!.copyWith(
-        name: row['name'] as String? ?? _currentUser!.name,
+        name: nonEmpty(row['name'] as String?) ?? _currentUser!.name,
+        email: nonEmpty(row['email'] as String?) ?? _currentUser!.email,
+        authProvider: nonEmpty(row['authProvider'] as String?) ?? _currentUser!.authProvider,
+        firebaseUid: nonEmpty(row['firebaseUid'] as String?) ?? _currentUser!.firebaseUid,
+        profilePic: nonEmpty(row['profilePic'] as String?) ?? _currentUser!.profilePic,
         isDriver: row['isDriver'] as bool? ?? _currentUser!.isDriver,
         isAdmin: row['isAdmin'] as bool? ?? _currentUser!.isAdmin,
       );
     }
+
+    // Keep a device-side copy of the signed-in user (Google or phone).
+    // logout() clears it together with the rest of the cache.
+    await cache.put(
+      AppConstants.storageKeyCurrentUser,
+      _currentUser!.toJson(),
+      ttl: const Duration(days: 365),
+    );
 
     notifyListeners();
   }
