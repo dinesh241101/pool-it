@@ -4,7 +4,7 @@ import '../../providers/auth_provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import 'profile_setup_screen.dart';
-import '../home/home_screen.dart';
+import '../main/main_screen.dart';
 
 class OtpScreen extends StatefulWidget {
   final String phone;
@@ -36,7 +36,7 @@ class _OtpScreenState extends State<OtpScreen> {
       if (auth.currentUser?.name.isEmpty == true) {
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileSetupScreen()));
       } else {
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomeScreen()));
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const MainScreen()));
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(

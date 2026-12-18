@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -6,6 +8,26 @@ plugins {
     // Reads android/app/google-services.json so Firebase SDKs can access config values.
     id("com.google.gms.google-services")
 }
+
+// Flutter passes --dart-define values to Gradle as a comma-separated list of
+// base64-encoded "KEY=VALUE" pairs under the `dart-defines` project property.
+// Reading them here lets the Maps API key stay out of source control while
+// still being supplied by the same --dart-define used by the Dart code.
+val dartDefines: Map<String, String> = (project.findProperty("dart-defines") as String?)
+    ?.split(',')
+    ?.mapNotNull { encoded ->
+        runCatching {
+            val decoded = String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+            val separator = decoded.indexOf('=')
+            if (separator > 0) decoded.substring(0, separator) to decoded.substring(separator + 1) else null
+        }.getOrNull()
+    }
+    ?.toMap()
+    ?: emptyMap()
+
+val googleMapsApiKey: String = dartDefines["GOOGLE_MAPS_API_KEY"]
+    ?: System.getenv("GOOGLE_MAPS_API_KEY")
+    ?: ""
 
 android {
     namespace = "com.example.ridemate.ridemate"
@@ -26,6 +48,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
     }
 
     buildTypes {

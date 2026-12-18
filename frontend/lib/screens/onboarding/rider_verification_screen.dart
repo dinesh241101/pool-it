@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/auth_provider.dart';
-import '../home/home_screen.dart';
+import '../main/main_screen.dart';
 
 class RiderVerificationScreen extends StatefulWidget {
   const RiderVerificationScreen({super.key});
@@ -50,13 +50,13 @@ class _RiderVerificationScreenState extends State<RiderVerificationScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Verification submitted'),
         content: const Text('Your rider details were saved. For this demo build you are marked Verified so you can offer rides.'),
-        actions: [TextButton(onPressed: () { Navigator.of(ctx).pop(); Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const HomeScreen()), (_) => false); }, child: const Text('Go to home'))],
+        actions: [TextButton(onPressed: () { Navigator.of(ctx).pop(); Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const MainScreen()), (_) => false); }, child: const Text('Go to home'))],
       ),
     );
   }
 
   void _skipForNow() {
-    Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const HomeScreen()), (_) => false);
+    Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const MainScreen()), (_) => false);
   }
 
   @override

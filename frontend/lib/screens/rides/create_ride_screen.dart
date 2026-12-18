@@ -5,7 +5,11 @@ import '../../providers/ride_provider.dart';
 import '../../core/theme/app_theme.dart';
 
 class CreateRideScreen extends StatefulWidget {
-  const CreateRideScreen({super.key});
+  /// When true, returns only the form (no Scaffold/AppBar) so it can be used
+  /// as the body of the "Offer Ride" tab in the bottom navigation shell.
+  final bool embedded;
+
+  const CreateRideScreen({super.key, this.embedded = false});
 
   @override
   State<CreateRideScreen> createState() => _CreateRideScreenState();
@@ -110,9 +114,7 @@ class _CreateRideScreenState extends State<CreateRideScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Offer a Ride')),
-      body: SingleChildScrollView(
+    final form = SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Form(
           key: _formKey,
@@ -391,7 +393,12 @@ class _CreateRideScreenState extends State<CreateRideScreen> {
             ],
           ),
         ),
-      ),
+    );
+
+    if (widget.embedded) return form;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Offer a Ride')),
+      body: form,
     );
   }
 }

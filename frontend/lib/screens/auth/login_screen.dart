@@ -9,7 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/validators.dart';
 import 'otp_screen.dart';
 import 'profile_setup_screen.dart';
-import '../home/home_screen.dart';
+import '../main/main_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final bool startSignUp;
@@ -48,7 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (_) => auth.currentUser?.name.isEmpty == true ? const ProfileSetupScreen() : const HomeScreen(),
+              builder: (_) => auth.currentUser?.name.isEmpty == true ? const ProfileSetupScreen() : const MainScreen(),
             ),
           ),
         );
@@ -75,7 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
         unawaited(
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (_) => needsProfile ? const ProfileSetupScreen() : const HomeScreen()),
+            MaterialPageRoute(builder: (_) => needsProfile ? const ProfileSetupScreen() : const MainScreen()),
           ),
         );
       } else if (auth.error != null) {

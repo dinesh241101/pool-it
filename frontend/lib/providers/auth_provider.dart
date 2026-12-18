@@ -16,6 +16,7 @@ class AuthProvider extends ChangeNotifier {
   String? _error;
   // Local onboarding state (persisted per-user in cache).
   String _role = ''; // passenger | rider | both
+  String _activeMode = 'passenger'; // passenger | rider (current UI mode)
   bool _riderVerified = false;
   bool _onboardingLoaded = false;
 
@@ -30,6 +31,8 @@ class AuthProvider extends ChangeNotifier {
   bool get isAdmin => _currentUser?.isAdmin ?? false;
 
   String get role => _role;
+  String get activeMode => _activeMode;
+  bool get isDriverMode => _activeMode == 'rider';
   bool get hasSelectedRole => _role.isNotEmpty;
   bool get isRiderVerified => _riderVerified;
   bool get canOfferRides => _role == 'rider' || _role == 'both';
@@ -93,6 +96,7 @@ class AuthProvider extends ChangeNotifier {
       final cached = cache.readStale('onboarding:$userId');
       if (cached is Map) {
         _role = (cached['role'] as String?) ?? _role;
+        _activeMode = (cached['activeMode'] as String?) ?? _activeMode;
         _riderVerified = (cached['riderVerified'] as bool?) ?? _riderVerified;
       }
       _onboardingLoaded = true;
@@ -109,6 +113,7 @@ class AuthProvider extends ChangeNotifier {
       final cache = await CacheService.getInstance();
       await cache.put('onboarding:${user.id}', {
         'role': _role,
+        'activeMode': _activeMode,
         'riderVerified': _riderVerified,
       }, ttl: const Duration(days: 365));
     } catch (e) {
@@ -118,6 +123,8 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> setRole(String role) async {
     _role = role;
+    // Default active mode from chosen role.
+    _activeMode = (role == 'rider') ? 'rider' : 'passenger';
     final shouldBeDriver = role == 'rider' || role == 'both';
     if (_currentUser != null && _currentUser!.isDriver != shouldBeDriver) {
       _currentUser = _currentUser!.copyWith(isDriver: shouldBeDriver);
@@ -207,10 +214,16 @@ class AuthProvider extends ChangeNotifier {
     }
 
     await _loadOnboardingState(supabaseUser.id);
-    // Default role from legacy isDriver flag when no explicit choice stored.
+    // Default role/mode from legacy isDriver flag when no explicit choice stored.
     if (_role.isEmpty) {
       _role = _currentUser!.isDriver ? 'both' : 'passenger';
+      _activeMode = _currentUser!.isDriver ? 'rider' : 'passenger';
       await _saveOnboardingState();
+    } else {
+      // Ensure activeMode is valid for the role.
+      if (_activeMode != 'rider' && _activeMode != 'passenger') {
+        _activeMode = _currentUser!.isDriver ? 'rider' : 'passenger';
+      }
     }
     notifyListeners();
   }
@@ -402,14 +415,31 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> toggleDriverMode() async {
     if (_currentUser == null) return;
-    final newValue = !_currentUser!.isDriver;
-    _currentUser = _currentUser!.copyWith(isDriver: newValue);
+
+    // Switch the active UI mode. Allow only modes permitted by the selected role.
+    if (_activeMode == 'passenger') {
+      if (!canOfferRides) {
+        _role = 'both';
+      }
+      _activeMode = 'rider';
+    } else {
+      _activeMode = 'passenger';
+      if (_role == 'rider') _role = 'both'; // keep ability to go back
+    }
+
+    final shouldBeDriver = _activeMode == 'rider';
+    _currentUser = _currentUser!.copyWith(isDriver: shouldBeDriver);
     notifyListeners();
 
-    await SupabaseService.updateIsDriver(_currentUser!.id, newValue);
+    // Best-effort persistence; never throw (throwing here caused a white screen).
+    try { await _saveOnboardingState(); } catch (e) { debugPrint('toggleDriverMode save onboarding error: $e'); }
     try {
-      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {'is_driver': newValue}));
+      final cache = await CacheService.getInstance();
+      await cache.put(AppConstants.storageKeyCurrentUser, _currentUser!.toJson(), ttl: const Duration(days: 365));
     } catch (_) {}
+    try { await SupabaseService.updateIsDriver(_currentUser!.id, shouldBeDriver); } catch (e) { debugPrint('toggleDriverMode updateIsDriver error: $e'); }
+    // NOTE: avoid auth.updateUser() here — it triggers onAuthStateChange which can
+    // race and rebuild the UI mid-switch. The local onboarding state is the source of truth.
   }
 
   Future<void> logout() async {
@@ -418,6 +448,7 @@ class AuthProvider extends ChangeNotifier {
     _currentUser = null;
     _error = null;
     _role = '';
+    _activeMode = 'passenger';
     _riderVerified = false;
     _onboardingLoaded = false;
     final cache = await CacheService.getInstance();

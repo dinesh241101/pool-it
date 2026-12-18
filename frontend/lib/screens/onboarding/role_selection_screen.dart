@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/auth_provider.dart';
 import 'rider_verification_screen.dart';
-import '../home/home_screen.dart';
+import '../main/main_screen.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
   const RoleSelectionScreen({super.key});
@@ -22,7 +22,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     if (_role == 'rider' || _role == 'both') {
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const RiderVerificationScreen()));
     } else {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomeScreen()));
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const MainScreen()));
     }
   }
 

@@ -3,23 +3,24 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/ride_provider.dart';
 import '../../providers/chat_provider.dart';
-import '../../providers/app_config_provider.dart';
 import '../../models/ride_model.dart';
 import '../../models/booking_model.dart';
 import '../../core/theme/app_theme.dart';
-import '../rides/create_ride_screen.dart';
 import '../rides/search_ride_screen.dart';
 import '../rides/ride_detail_screen.dart';
 import '../chat/chat_screen.dart';
-import '../quiz/quiz_screen.dart';
 import '../admin/admin_config_screen.dart';
 import '../tracking/live_tracking_screen.dart';
 import '../notifications/notifications_screen.dart';
-import '../onboarding/rider_verification_screen.dart';
-import '../profile/profile_screen.dart';
+
+/// Which page this HomeScreen instance renders. The bottom navigation shell
+/// uses one instance for the Home feed and another for the "My Riders" tab.
+enum HomeTab { home, myRiders }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final HomeTab tab;
+
+  const HomeScreen({super.key, this.tab = HomeTab.home});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -32,7 +33,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _initData();
+    // Only the Home tab loads shared data; the My Riders tab watches the same
+    // providers while staying mounted in the navigation shell.
+    if (widget.tab == HomeTab.home) _initData();
   }
 
   Future<void> _initData() async {
@@ -42,19 +45,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     final chatProv = context.read<ChatProvider>();
     await chatProv.init();
-  }
-
-  Future<void> _openQuiz() async {
-    final config = context.read<AppConfigProvider>();
-    final url = await config.getQuizUrl();
-    if (!mounted) return;
-    if (url == null || url.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Quiz is not configured yet. Check back later.')));
-      return;
-    }
-    Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(url: url)));
   }
 
   void _openAdminConfig() {
@@ -77,7 +67,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final auth = context.watch<AuthProvider>();
     final rideProv = context.watch<RideProvider>();
     final user = auth.currentUser;
-    final roleLabel = auth.role == 'rider' ? 'Rider mode' : auth.role == 'both' ? 'Passenger + Rider' : 'Passenger mode';
+    final roleLabel = auth.isDriverMode ? 'Rider mode (offering rides)' : 'Passenger mode (booking rides)';
+
+    if (widget.tab == HomeTab.myRiders) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('My Riders')),
+        body: CustomScrollView(
+          slivers: [
+            const SliverToBoxAdapter(child: SizedBox(height: 4)),
+            _buildRidesList(context, user, rideProv),
+          ],
+        ),
+      );
+    }
 
     return Scaffold(
       body: CustomScrollView(
@@ -131,9 +133,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ],
                                 _topIcon(Icons.notifications_outlined, 'Notifications', () => Navigator.push(context, MaterialPageRoute(builder: (_) => NotificationsScreen(notifications: _notifications)))),
                                 const SizedBox(width: 8),
-                                _topIcon(Icons.person_outline, 'Profile & settings', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()))),
-                                const SizedBox(width: 8),
-                                _topIcon(Icons.swap_horiz, 'Switch role mode', () => auth.toggleDriverMode()),
+                                _topIcon(Icons.swap_horiz, auth.isDriverMode ? 'Switch to Passenger mode' : 'Switch to Rider mode', () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  await auth.toggleDriverMode();
+                                  if (!mounted) return;
+                                  messenger.showSnackBar(SnackBar(content: Text(auth.isDriverMode ? 'Switched to Rider mode' : 'Switched to Passenger mode')));
+                                }),
                               ],
                             ),
                           ],
@@ -148,38 +153,12 @@ class _HomeScreenState extends State<HomeScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _QuickActionCard(
-                      icon: Icons.search,
-                      label: 'Find a Ride',
-                      color: AppTheme.secondaryColor,
-                      gradientColors: const [Color(0xFF1E88E5), Color(0xFF1565C0)],
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SearchRideScreen())),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _QuickActionCard(
-                      icon: Icons.add_circle_outline,
-                      label: 'Offer a Ride',
-                      color: AppTheme.primaryColor,
-                      gradientColors: const [Color(0xFF43A047), Color(0xFF2E7D32)],
-                      onTap: () {
-                        if (!auth.canOfferRides) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Switch to Rider/Both role to offer rides.')));
-                          return;
-                        }
-                        if (!auth.isRiderVerified) {
-                          Navigator.push(context, MaterialPageRoute(builder: (_) => const RiderVerificationScreen()));
-                          return;
-                        }
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateRideScreen()));
-                      },
-                    ),
-                  ),
-                ],
+              child: _QuickActionCard(
+                icon: Icons.search,
+                label: 'Find a Ride',
+                color: AppTheme.secondaryColor,
+                gradientColors: const [Color(0xFF1E88E5), Color(0xFF1565C0)],
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SearchRideScreen())),
               ),
             ),
           ),
@@ -192,19 +171,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: AppTheme.errorColor,
                 gradientColors: const [Color(0xFFE53935), Color(0xFFC62828)],
                 onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('SOS shares live location with emergency contacts (demo). Use Live trip screen during an active ride.'))),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: _QuickActionCard(
-                icon: Icons.quiz_outlined,
-                label: 'Quiz & Riddles',
-                color: const Color(0xFFFB8C00),
-                gradientColors: const [Color(0xFFFB8C00), Color(0xFFEF6C00)],
-                onTap: _openQuiz,
               ),
             ),
           ),

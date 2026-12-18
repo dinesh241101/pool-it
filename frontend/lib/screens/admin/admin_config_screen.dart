@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_config_provider.dart';
+import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 
 class AdminConfigScreen extends StatefulWidget {
@@ -18,7 +19,10 @@ class _AdminConfigScreenState extends State<AdminConfigScreen> {
   void initState() {
     super.initState();
     final provider = context.read<AppConfigProvider>();
-    _quizUrlController = TextEditingController(text: provider.quizUrl ?? '');
+    final configured = provider.quizUrl;
+    _quizUrlController = TextEditingController(
+      text: configured == null || configured.trim().isEmpty ? AppConstants.quizUrl : configured.trim(),
+    );
   }
 
   @override
@@ -88,7 +92,7 @@ class _AdminConfigScreenState extends State<AdminConfigScreen> {
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
                 labelText: 'Quiz URL',
-                hintText: 'https://example.com/quiz',
+                hintText: AppConstants.quizUrl,
                 prefixIcon: Icon(Icons.link),
               ),
             ),

@@ -28,6 +28,11 @@ class SupabaseService {
     'source': r['source_name'] ?? '',
     'destination': r['destination_name'] ?? '',
     'intermediateStops': <String>[],
+    'sourceLat': _asDouble(r['source_lat']),
+    'sourceLng': _asDouble(r['source_lng']),
+    'destinationLat': _asDouble(r['destination_lat']),
+    'destinationLng': _asDouble(r['destination_lng']),
+    'routePoints': _routePoints(r['route_points']),
     'dateTime': r['departure_at'],
     'availableSeats': r['available_seats'] ?? 0,
     'totalSeats': r['initial_seats'] ?? r['available_seats'] ?? 0,
@@ -50,6 +55,25 @@ class SupabaseService {
       default:
         return status ?? 'active';
     }
+  }
+
+  static double? _asDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+
+  /// `rides.route_points` is a jsonb array of {"lat": .., "lng": ..}.
+  static List<Map<String, dynamic>> _routePoints(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<Map>()
+        .map((p) => <String, dynamic>{
+              'lat': _asDouble(p['lat'] ?? p['latitude']) ?? 0.0,
+              'lng': _asDouble(p['lng'] ?? p['longitude']) ?? 0.0,
+            })
+        .toList();
   }
 
   static Map<String, dynamic> bookingRowToJson(Map<String, dynamic> r) => {
